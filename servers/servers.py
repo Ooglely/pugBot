@@ -430,6 +430,17 @@ class ServerCog(commands.Cog):
             Reservation(server_id, serveme_api_key, interaction.guild.id, message_list)
         )
 
+        # Start streaming this reservation's server logs via SCRDS
+        logs_cog = self.bot.get_cog("ServerLogsCog")
+        if logs_cog is not None:
+            try:
+                host, port = server_data["reservation"]["server"]["ip_and_port"].rsplit(
+                    ":", 1
+                )
+                await logs_cog.create_scrds(server_id, host, port, rcon_password)
+            except Exception as err:
+                print(f"Failed to start SCRDS for reservation #{server_id}: {err}")
+
     @util.is_setup()
     @util.is_runner()
     @nextcord.slash_command(name="map", description="Change the map on a reservation.")
@@ -643,6 +654,16 @@ class ServerCog(commands.Cog):
                         f"Status code: {resp.status}"
                     )
 
+            if resp.status in (200, 204):
+                logs_cog = self.bot.get_cog("ServerLogsCog")
+                if logs_cog is not None:
+                    try:
+                        await logs_cog.remove_scrds(reservations[server_id]["id"])
+                    except Exception as err:
+                        print(
+                            f"Failed to remove SCRDS for reservation #{reservations[server_id]['id']}: {err}"
+                        )
+
             # Update the message and delete it after 30 seconds
             await interaction.edit_original_message(
                 content=content,
@@ -701,6 +722,14 @@ class ServerCog(commands.Cog):
                 print("Server already removed")
             else:
                 print("Successful removed the server")
+                logs_cog = self.bot.get_cog("ServerLogsCog")
+                if logs_cog is not None:
+                    try:
+                        await logs_cog.remove_scrds(server.reservation_id)
+                    except Exception as err:
+                        print(
+                            f"Failed to remove SCRDS for reservation #{server.reservation_id}: {err}"
+                        )
 
     @map_updater.error
     @server_status.error

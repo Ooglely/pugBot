@@ -27,6 +27,7 @@ from registration.setup import RegistrationSetupCog
 from registration.update_roles import UpdateRolesCog
 from registration.webserver import Webserver
 from rglapi import Player, RglApi, Team
+from servers.scrds import ServerLogsCog
 from servers.servers import ServerCog
 from test_cog import TestCog
 from util import get_steam64
@@ -70,6 +71,7 @@ async def on_ready() -> None:
     webserver: Webserver = Webserver(registration_cog)
     logging.info("Adding delayed cogs...")
     bot.add_cog(UpdateRolesCog(bot))
+    bot.add_cog(ServerLogsCog(bot))
     bot.add_cog(ServerCog(bot))
     logging.info("Syncing commands...")
     await bot.sync_all_application_commands()
