@@ -77,7 +77,7 @@ async def is_server_setup(guild: int):
     return True
 
 
-async def add_new_guild(guild: int, role: int, connect: int | None, rcon: int | None):
+async def add_new_guild(guild: int, role: int, connect: int | None, rcon: int | None, rename: bool = False):
     """Add a new guild to the database.
 
     Args:
@@ -85,11 +85,18 @@ async def add_new_guild(guild: int, role: int, connect: int | None, rcon: int | 
         role (int): The runner role ID.
         connect (int | None): The connect channel ID.
         rcon (int | None): The rcon channel ID.
+        rename (bool): If the forced rename feature is enabled, default off (False).
     """
     database = db_client.guilds.config
     await database.update_one(
         {"guild": guild},
-        {"$set": {"role": role, "connect": connect, "rcon": rcon, "immune": []}},
+        {"$set": {
+            "role": role, 
+            "connect": connect, 
+            "rcon": rcon, 
+            "immune": [], 
+            "rename": rename
+        }},
         upsert=True,
     )
 
@@ -144,6 +151,19 @@ async def set_guild_serveme(guild: int, serveme: str):
         upsert=True,
     )
 
+async def set_guild_rename(guild: int, rename: bool):
+    """Set the status of renaming steam users when they join a game server for a guild.
+
+    Args:
+        guild (int): The guild ID to set.
+        rename (bool): The boolean value of the feature.
+    """
+    database = db_client.guilds.config
+    await database.update_one(
+        {"guild": guild},
+        {"$set": {"rename": rename}},
+        upsert=True,
+    )
 
 async def add_player(steam: str, discord: str):
     """Add a new player to the database.

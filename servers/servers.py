@@ -24,6 +24,8 @@ from constants import VERSION
 from servers import MapSelection, Reservation, ServerButton, Servers
 from servers.serveme_api import ServemeAPI, update_comp_maps  # disable=attr-defined
 
+from servers.scrds import ServerLogsCog
+
 with open("maps.json", encoding="UTF-8") as json_file:
     maps: dict = json.load(json_file)
     SIXES_MAPS: dict = maps["sixes"]
@@ -431,13 +433,18 @@ class ServerCog(commands.Cog):
         )
 
         # Start streaming this reservation's server logs via SCRDS
-        logs_cog = self.bot.get_cog("ServerLogsCog")
+        logs_cog: ServerLogsCog = self.bot.get_cog("ServerLogsCog")
         if logs_cog is not None:
             try:
-                host, port = server_data["reservation"]["server"]["ip_and_port"].rsplit(
-                    ":", 1
-                )
-                await logs_cog.create_scrds(server_id, host, port, rcon_password)
+                host = server_data["reservation"]["server"]["ip"]
+                port = server_data["reservation"]["server"]["port"]
+
+                logsecret = server_data["reservation"]["logsecret"]
+                if "rename" not in guild_data:
+                    await database.set_guild_rename(guild_data["guild"], False)
+                rename = guild_data.get("rename", False)
+
+                await logs_cog.create_scrds(server_id, host, port, rcon_password, rename, logsecret)
             except Exception as err:
                 print(f"Failed to start SCRDS for reservation #{server_id}: {err}")
 

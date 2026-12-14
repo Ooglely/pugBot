@@ -24,13 +24,13 @@ UDP_PORT = 8001
 
 
 class SCRDS:
-    def __init__(self, host, port, password, protocol, rename=False):
+    def __init__(self, host, port, password, protocol, rename=False, secret=None):
         self.host = host
         self.port = port
         self.password = password
         self.protocol = protocol
         self.rename = rename
-        self.secret: str | None = None
+        self.secret: str | None = secret
         self.ended = False
 
     async def rcon(self, command):
@@ -82,11 +82,13 @@ class SCRDS:
             return
 
         secret = match.groups()[0]
-        if secret == "0":
+
+        # Getting the directly from the server is best, but maybe we were already given one
+        if secret == "0" and not self.secret:
             # Secret value must be set!
             return
 
-        self.secret = secret
+        self.secret = secret if secret else self.secret
         return secret
 
     def parse_datagram(self, datagram):
@@ -95,11 +97,11 @@ class SCRDS:
         Datagrams that aren't parsed are ignored without error
         """
 
-        connect_pattern = re.compile("(?<=: \\\")(.+)<\\d+><\\[U:1:(\\d+)]><>\\\" .*\\\"(\\d+.\\d+\\d+.\\d+.\\d+)(?=:\\d+\\\")", flags=re.MULTILINE)  # Groups: Steam Name, Steam ID, IP
-        entered_pattern = re.compile("(?<=: \\\")(.+)<(\\d+)><\\[U:1:(\\d+)]><>\\\" entered the game", flags=re.MULTILINE)  # Groups: Steam Name, Server ID, Steam ID
+        connect_pattern = re.compile(r'(?<=: ")(.+?)<(\d+)><\[U:1:(\d+)]><>" connected, address "(\d{1,3}(?:\.\d{1,3}){3})', flags=re.MULTILINE)  # Groups: Steam Name, Local ID, Steam ID, IP
+        entered_pattern = re.compile(r'(?<=: ")(.+?)<(\d+)><\[U:1:(\d+)]><>" entered the game', flags=re.MULTILINE)  # Groups: Steam Name, Local ID, Steam ID
         serveme_ended_pattern = re.compile("(?<=rcon from).* kickall Reservation ended.*", flags=re.MULTILINE)  # Groups: None - Treat as boolean
         if connect_match := connect_pattern.search(datagram):
-            print(f"Player '{connect_match.group(1)}' connected from {connect_match.group(3)}")
+            print(f"Player '{connect_match.group(1)}' connected from {connect_match.group(4)} (local id {connect_match.group(2)}, Steam ID {connect_match.group(3)})")
         elif self.rename and (entered_match := entered_pattern.search(datagram)):
             # If renaming to RGL enabled, change name to RGL name
             rename_command = f'sm_rename #{entered_match.group(2)} "Thing 1"'
@@ -176,14 +178,14 @@ class ServerLogsCog(Cog):
         )
 
     async def create_scrds(
-        self, reservation_id: int, host: str, port: str, password: str
+        self, reservation_id: int, host: str, port: str, password: str, rename=False, secret: str = None
     ) -> SCRDS | None:
         """Create a SCRDS for a reservation and start streaming its logs.
 
         Returns the SCRDS on success, or None if no log secret was obtained.
         """
         await self.ensure_udp()
-        scrds = SCRDS(host, port, password, self.protocol)
+        scrds = SCRDS(host, port, password, self.protocol, rename, secret)
         await scrds.enable_udp()
         if not scrds.secret:
             # No secret obtained, so no server was registered with the protocol
@@ -228,6 +230,3 @@ class ServerLogsCog(Cog):
 
         await interaction.send("Opened up a port to listen for server logs")
 
-
-def setup(bot: Bot):
-    bot.add_cog(ServerLogsCog(bot))
