@@ -8,7 +8,6 @@ from typing import Optional
 
 import nextcord
 from nextcord.ext import commands, tasks
-from nextcord.ui import RoleSelect
 
 import database
 from constants import BOT_COLOR, DISCORD_TOKEN, NEW_COMMIT_NAME, VERSION
@@ -16,8 +15,7 @@ from logs.elo_cog import EloCog
 from logs.logs import LogsCog
 from logs.searcher import LogSearcher
 from logs.stats import StatsCog
-from menus import BotMenu
-from menus.templates import send_channel_prompt
+from menus import BotMenuV2
 from pug.manual import ManualPugCog
 from pug.med_immunity import PugMedicCog
 from pug.pug import PugRunningCog
@@ -27,8 +25,7 @@ from registration.setup import RegistrationSetupCog
 from registration.update_roles import UpdateRolesCog
 from registration.webserver import Webserver
 from rglapi import Player, RglApi, Team
-from servers.scrds import ServerLogsCog
-from servers.servers import ServerCog
+from servers.servers import ServerCog, ServerLogsCog
 from test_cog import TestCog
 from util import get_steam64
 
@@ -71,8 +68,8 @@ async def on_ready() -> None:
     webserver: Webserver = Webserver(registration_cog)
     logging.info("Adding delayed cogs...")
     bot.add_cog(UpdateRolesCog(bot))
-    bot.add_cog(ServerLogsCog(bot))
     bot.add_cog(ServerCog(bot))
+    bot.add_cog(ServerLogsCog(bot))
     logging.info("Syncing commands...")
     await bot.sync_all_application_commands()
     logging.info("Starting bot loops...")
@@ -105,61 +102,69 @@ async def setup(interaction: nextcord.Interaction):
     if not isinstance(interaction.user, nextcord.Member):
         return
 
-    setup_embed = nextcord.Embed(
+    menu: BotMenuV2 = BotMenuV2(
+        interaction.user.id,
         title="Initial Bot Setup",
-        description="Select a role to be used as the Runner role. This role has permissions to generate teams, move players, and more commands with the bot.",
+        description="Select a role to be used as the Runner role. This role has permissions to generate teams, move players, and more commands with the bot.\n\nSelect channels to be used as the connect and rcon channel.\nYou do not have to select channels if you are not planning to reserve servers with the bot.",
         color=BOT_COLOR,
     )
-    menu: BotMenu = BotMenu(user_id=interaction.user.id, embed=setup_embed)
-    if menu.embed is None:
-        return
-    role_select: RoleSelect = RoleSelect(max_values=1, placeholder="Select a role")
-    menu.add_item(role_select)
-    await menu.add_continue_buttons()
+    menu.add_role_select("role", placeholder="Select a role")
+    menu.add_channel_select("connect", placeholder="Select connect channel")
+    menu.add_channel_select("rcon", placeholder="Select RCON channel")
+    menu.add_continue_buttons()
     await menu.send(interaction)
     if not await menu.wait_for_action(bot) or menu.action == "cancel":
         await interaction.delete_original_message()
         return
 
-    if len(role_select.values) == 0:
+    role_ids: list[str] = menu.values.get("role", [])
+    selected_role: nextcord.Role | None = (
+        interaction.guild.get_role(int(role_ids[0])) if role_ids else None
+    )
+    if selected_role is None:
         await interaction.edit_original_message(
-            content="You must select a Runner role.", embed=None, view=None
+            components=[
+                nextcord.components.Container(
+                    [nextcord.components.TextDisplay("You must select a Runner role.")]
+                )
+            ]
         )
         await interaction.delete_original_message(delay=30)
         return
-    selected_role: nextcord.Role = role_select.values[0]
 
-    menu.embed.description = "Select channels to be used as the connect and rcon channel.\nYou do not have to select channels if you are not planning to reserve servers with the bot."
-    try:
-        selected_channels = await send_channel_prompt(
-            menu,
-            interaction,
-            ["Connect Channel", "RCON Channel"],
-            False,
-            [nextcord.ChannelType.text],
-        )
-    except TimeoutError:
+    connect_id: int | None = menu.values.get("connect", None)
+    rcon_id: int | None = menu.values.get("rcon", None)
+
+    menu.clear_items()
+
+    menu.description = "pugBot can automatically change a player's name to their RGL name when they join a TF2 server managed by pugBot.\n\nDo you want to enable this feature?"
+    menu.add_button("Enable", "enable", "green")
+    menu.add_button("Disable", "disable", "grey")
+    menu.add_button("Cancel", "cancel", "red")
+    await menu.edit(interaction)
+    if not await menu.wait_for_action(bot) or menu.action == "cancel":
         await interaction.delete_original_message()
         return
 
-    menu.embed.title = "Setup Complete!"
-    menu.embed.description = (
-        "Setup has been completed for this server. You can now use the bot's commands."
-    )
-    menu.embed.color = nextcord.Color.green()
+    rename = menu.action == "enable"
 
-    connect_id: int | None = (
-        None if selected_channels[0] is None else selected_channels[0].id
+    description = "Setup has been completed for this server. You can now use the bot's commands."
+    description += f"\n\n**Runner Role**\n<@&{selected_role.id}>"
+    description += "\n\n**Connect Channel**\n" 
+    description += f"<#{int(connect_id[0])}>" if connect_id else "No channel selected!"
+    description += "\n\n**RCON Channel**\n"
+    description += f"<#{int(rcon_id[0])}>" if rcon_id else "No channel selected!"
+    description += "\n\n**Renaming Players**\n"
+    description += f"{menu.action.title()}d"
+
+    menu.set_text(
+        title="Setup Complete!",
+        description=description,
+        color=int(nextcord.Color.green()),
     )
-    rcon_id: int | None = (
-        None if selected_channels[1] is None else selected_channels[1].id
-    )
-    menu.embed.add_field(
-        name="Runner Role", value=f"<@&{selected_role.id}>", inline=True
-    )
-    menu.embed.add_field(name="Connect Channel", value=f"<#{connect_id}>", inline=True)
-    menu.embed.add_field(name="RCON Channel", value=f"<#{rcon_id}>", inline=True)
-    await interaction.edit_original_message(content=None, embed=menu.embed, view=None)
+    menu.clear_items()
+    await menu.edit(interaction)
+
     await database.add_new_guild(
         interaction.guild.id, selected_role.id, connect_id, rcon_id
     )
