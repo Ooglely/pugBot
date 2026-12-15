@@ -754,61 +754,63 @@ class UpdateRolesCog(commands.Cog):
         else:
             await interaction.send("Player updated successfully.")
 
-    @nextcord.slash_command(
-        name="updateall",
-        description="Updates RGL divisions and roles for all registered players in this server.",
-        default_member_permissions=nextcord.Permissions(manage_guild=True),
-    )
-    async def update_guild_roles(self, interaction: nextcord.Interaction) -> None:
-        """
-        Updates RGL divisions and roles for all registered players in the guild the command was run from
-        """
-        guild: nextcord.Guild | None = interaction.guild
-        if guild is None:
-            await interaction.send("This command must be run in a guild.")
-            return
+    # Removed until RGL API is faster, has bigger limits, or our usage goes down a huge amount
+    # In other words, disabled forever
+    # @nextcord.slash_command(
+    #     name="updateall",
+    #     description="Updates RGL divisions and roles for all registered players in this server.",
+    #     default_member_permissions=nextcord.Permissions(manage_guild=True),
+    # )
+    # async def update_guild_roles(self, interaction: nextcord.Interaction) -> None:
+    #     """
+    #     Updates RGL divisions and roles for all registered players in the guild the command was run from
+    #     """
+    #     guild: nextcord.Guild | None = interaction.guild
+    #     if guild is None:
+    #         await interaction.send("This command must be run in a guild.")
+    #         return
 
-        settings: RegistrationSettings = RegistrationSettings()
-        await settings.load_data(guild.id)
-        if not settings.enabled:
-            await interaction.send("Registration is not enabled for this server.")
-            return
+    #     settings: RegistrationSettings = RegistrationSettings()
+    #     await settings.load_data(guild.id)
+    #     if not settings.enabled:
+    #         await interaction.send("Registration is not enabled for this server.")
+    #         return
 
-        loaded: LoadedRegSettings = LoadedRegSettings(self.bot, settings)
+    #     loaded: LoadedRegSettings = LoadedRegSettings(self.bot, settings)
 
-        progress_embed: nextcord.Embed = nextcord.Embed(
-            title="Updating Roles",
-            description="Updating roles for all registered players...",
-            color=BOT_COLOR,
-        )
-        await interaction.response.send_message(embed=progress_embed)
-        # Check each member of the guild
-        for member in guild.members:
-            if member.bot:
-                continue
+    #     progress_embed: nextcord.Embed = nextcord.Embed(
+    #         title="Updating Roles",
+    #         description="Updating roles for all registered players...",
+    #         color=BOT_COLOR,
+    #     )
+    #     await interaction.response.send_message(embed=progress_embed)
+    #     # Check each member of the guild
+    #     for member in guild.members:
+    #         if member.bot:
+    #             continue
 
-            try:
-                player: dict = await db.get_player_from_discord(member.id)
-            except LookupError:
-                continue
+    #         try:
+    #             player: dict = await db.get_player_from_discord(member.id)
+    #         except LookupError:
+    #             continue
 
-            progress_embed.clear_fields()
-            progress_embed.add_field(
-                name="Currently Updating", value=f"<@{member.id}>", inline=True
-            )
-            await interaction.edit_original_message(embed=progress_embed)
+    #         progress_embed.clear_fields()
+    #         progress_embed.add_field(
+    #             name="Currently Updating", value=f"<@{member.id}>", inline=True
+    #         )
+    #         await interaction.edit_original_message(embed=progress_embed)
 
-            result: bool = await self.check_player_data(player, [loaded])
-            if not result:
-                await self.admin_log_failed(
-                    "Skipping player, update failed.", str(player)
-                )
-            await asyncio.sleep(3)  # Avoid rate limiting
+    #         result: bool = await self.check_player_data(player, [loaded])
+    #         if not result:
+    #             await self.admin_log_failed(
+    #                 "Skipping player, update failed.", str(player)
+    #             )
+    #         await asyncio.sleep(3)  # Avoid rate limiting
 
-        progress_embed.clear_fields()
-        progress_embed.title = "Update Complete"
-        progress_embed.description = "All registered players have been updated."
-        await interaction.edit_original_message(embed=progress_embed)
+    #     progress_embed.clear_fields()
+    #     progress_embed.title = "Update Complete"
+    #     progress_embed.description = "All registered players have been updated."
+    #     await interaction.edit_original_message(embed=progress_embed)
 
     @nextcord.slash_command(
         name="clearbypass",
