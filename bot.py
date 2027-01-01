@@ -18,6 +18,7 @@ from logs.searcher import LogSearcher
 from logs.stats import StatsCog
 from menus import BotMenu
 from menus.templates import send_channel_prompt
+from pug.listing import PugListingCog
 from pug.manual import ManualPugCog
 from pug.med_immunity import PugMedicCog
 from pug.pug import PugRunningCog
@@ -50,6 +51,8 @@ bot.add_cog(EloCog(bot))
 bot.add_cog(StatsCog(bot))
 manual_cog: ManualPugCog = ManualPugCog(bot)
 bot.add_cog(manual_cog)
+listing_cog: PugListingCog = PugListingCog(bot)
+bot.add_cog(listing_cog)
 bot.remove_command("help")
 
 RGL: RglApi = RglApi()
@@ -77,6 +80,7 @@ async def on_ready() -> None:
     update_status.start()
     manual_cog.status_check.start()  # pylint: disable=no-member
     manual_cog.update_channel_status.start()  # pylint: disable=no-member
+    listing_cog.push.start()  # pylint: disable=no-member
     log_searcher: LogSearcher = LogSearcher(bot)
     log_searcher.searcher.start()  # pylint: disable=no-member
     log_searcher.queue.start()  # pylint: disable=no-member
